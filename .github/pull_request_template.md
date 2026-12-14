@@ -16,4 +16,4 @@
 - [ ] I added or updated tests for any change in behavior
 - [ ] I updated the docs if usage changed
 - [ ] The repo's `just` checks pass
-- [ ] I used AI tools for this change and say so above (delete if not applicable)
+- [ ] If I used AI tools, I say so above and I can explain every line
