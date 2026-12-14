@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for taking the time to help. This guide applies to all All Tuner open source tools (selfmail, silicate, cookietuner, git-sprout, mise-completions-sync and vacant). A repo with its own `CONTRIBUTING.md` overrides it.
+Thanks for taking the time to help. This guide applies to all All Tuner Labs open source repos. A repo with its own `CONTRIBUTING.md` overrides it.
 
 ## Before you start
 
