@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. For security vulnerabilities, do not use this form. See our [security policy](https://github.com/alltuner/.github/security/policy).
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of the tool's `--version` flag.
+      placeholder: "1.2.3"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS and shell
+      description: For example macOS 15 with zsh, or Ubuntu 24.04 with bash.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The exact commands or steps, as short as you can make them.
+      placeholder: |
+        1. Run `...`
+        2. Then `...`
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and output
+      description: Paste any error output or logs. Remove secrets first. This is rendered as code.
+      render: shell
