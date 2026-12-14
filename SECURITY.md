@@ -2,7 +2,12 @@
 
 ## Reporting a vulnerability
 
-If you discover a security vulnerability in any All Tuner Labs project, please report it responsibly by emailing **security@alltuner.com**.
+If you discover a security vulnerability in any All Tuner Labs project, please report it privately:
+
+1. **Preferred:** open the affected repository's **Security** tab and click **Report a vulnerability**. This creates a private advisory that only you and the maintainers can see.
+2. **Fallback:** email **security@alltuner.com**.
+
+Please don't open a public issue or pull request for a vulnerability.
 
 Please include:
 
