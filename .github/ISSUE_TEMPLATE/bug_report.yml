@@ -10,7 +10,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Output of the tool's `--version` flag.
+      description: The tool's `--version` output, or the installed package version.
       placeholder: "1.2.3"
     validations:
       required: true
