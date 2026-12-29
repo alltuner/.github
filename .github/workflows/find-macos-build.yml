@@ -1,0 +1,133 @@
+# ABOUTME: Reusable workflow that finds the build.yml run whose macOS release files a tag may publish.
+# ABOUTME: It accepts only the push run on main for the tag's commit in the calling repo, and outputs its id.
+#
+# The calling repo's build.yml builds the macOS files with read-only access and no secrets, and
+# checks them on the Mac. This workflow only finds that run. The caller's own jobs download its
+# artifact and publish it (GitHub release, PyPI or npm), so trusted publishing stays bound to the
+# caller's release.yml.
+#
+# Call it from release.yml by full commit SHA, then download from the run it returns:
+#
+#   macos-build:
+#     uses: alltuner/.github/.github/workflows/find-macos-build.yml@<full sha>
+#     permissions:
+#       actions: read
+#       contents: read
+#     with:
+#       tag: ...
+#
+#   publish:
+#     needs: macos-build
+#     steps:
+#       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+#         with:
+#           name: macos-archives
+#           path: dist
+#           run-id: ${{ needs.macos-build.outputs.run-id }}
+#           github-token: ${{ github.token }}
+#
+# The download job needs `actions: read`. download-artifact reads `run-id` only when
+# `github-token` is set; without it, it looks in the current run and finds nothing.
+#
+# Recovery when this fails:
+# - The build run failed or was cancelled: re-run all its jobs (gh run rerun <id>, so its runner
+#   choice runs again), then re-run the failed jobs of the release run.
+# - The build run succeeded: never re-run it. Its artifact already exists, and a second upload
+#   of the same name fails. Re-run only the failed jobs of the release run.
+# The artifact is kept for 90 days. A republish after that, or of a release made before the repo
+# had build.yml, cannot publish macOS files; the other targets still rebuild.
+name: Find the macOS build
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "The release tag, e.g. my-tool-v1.2.3."
+        required: true
+        type: string
+      republish:
+        description: "A manual republish of a past tag: fail at once when its build run does not exist."
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      run-id:
+        description: "The id of the build.yml run whose artifacts this tag may publish."
+        value: ${{ jobs.find.outputs.run-id }}
+
+permissions: {}
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      actions: read
+      # Reads the tag in a private repo.
+      contents: read
+    outputs:
+      run-id: ${{ steps.build.outputs.id }}
+    steps:
+      - name: Wait for the build run of the release commit
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          REPUBLISH: ${{ inputs.republish }}
+        run: |
+          set -o pipefail
+          # The tag's commit, not this run's: a later push or a manual start can create the release.
+          [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::'$TAG' is not a tag name."; exit 1; }
+          SHA=$(gh api "repos/$REPO/commits/refs/tags/$TAG" --jq .sha)
+          echo "Release commit: $SHA"
+          appear_deadline=$((SECONDS + 10 * 60))
+          # A republish finds the build run of a past release at once, or never.
+          if [[ "$REPUBLISH" == true ]]; then
+            appear_deadline=$SECONDS
+          fi
+          deadline=$((SECONDS + 70 * 60))
+          while :; do
+            if ! response=$(gh api "repos/$REPO/actions/workflows/build.yml/runs?head_sha=$SHA&event=push&branch=main&per_page=20"); then
+              if (( SECONDS > deadline )); then
+                echo "::error::Could not list the build runs for $SHA for 70 minutes. Check GitHub's status, then re-run the failed jobs here."
+                exit 1
+              fi
+              echo "::warning::Could not list the build runs. Trying again."
+              sleep 30
+              continue
+            fi
+            runs=$(jq --arg sha "$SHA" --arg repo "$REPO" '[.workflow_runs[] | select(
+              .head_sha == $sha and .event == "push" and .head_branch == "main" and
+              .path == ".github/workflows/build.yml" and
+              .repository.full_name == $repo and .head_repository.full_name == $repo)]' <<<"$response")
+            count=$(jq length <<<"$runs")
+            if (( count > 1 )); then
+              echo "::error::Found $count build runs for $SHA. Expected one."
+              exit 1
+            fi
+            if (( count == 1 )); then
+              id=$(jq -r '.[0].id' <<<"$runs")
+              url=$(jq -r '.[0].html_url' <<<"$runs")
+              status=$(jq -r '.[0].status' <<<"$runs")
+              conclusion=$(jq -r '.[0].conclusion' <<<"$runs")
+              if [[ "$status" == completed ]]; then
+                if [[ "$conclusion" == success ]]; then
+                  echo "Build run: $url"
+                  echo "id=$id" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+                echo "::error::Build run $url ended with '$conclusion'. Re-run all its jobs (gh run rerun $id), then re-run the failed jobs here. Never re-run a build run that succeeded."
+                exit 1
+              fi
+            fi
+            if (( count == 0 && SECONDS >= appear_deadline )); then
+              echo "::error::build.yml has no push run on main for $SHA, so there are no macOS files to publish for $TAG. A manual run of build.yml is never a release source. A release made before build.yml existed cannot get macOS files from a republish; the other targets still rebuild."
+              exit 1
+            fi
+            if (( SECONDS > deadline )); then
+              echo "::error::No finished build run for $SHA after 70 minutes. Check the Build workflow, then re-run the failed jobs here. Never re-run a build run that succeeded."
+              exit 1
+            fi
+            sleep 30
+          done
