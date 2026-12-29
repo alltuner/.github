@@ -12,6 +12,7 @@
 #     uses: alltuner/.github/.github/workflows/find-macos-build.yml@<full sha>
 #     permissions:
 #       actions: read
+#       contents: read
 #     with:
 #       tag: ...
 #
@@ -62,6 +63,8 @@ jobs:
     timeout-minutes: 75
     permissions:
       actions: read
+      # Reads the tag in a private repo.
+      contents: read
     outputs:
       run-id: ${{ steps.build.outputs.id }}
     steps:
@@ -75,7 +78,8 @@ jobs:
         run: |
           set -o pipefail
           # The tag's commit, not this run's: a later push or a manual start can create the release.
-          SHA=$(gh api "repos/$REPO/commits/$TAG" --jq .sha)
+          [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::'$TAG' is not a tag name."; exit 1; }
+          SHA=$(gh api "repos/$REPO/commits/refs/tags/$TAG" --jq .sha)
           echo "Release commit: $SHA"
           appear_deadline=$((SECONDS + 10 * 60))
           # A republish finds the build run of a past release at once, or never.
